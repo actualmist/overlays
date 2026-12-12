@@ -2,11 +2,20 @@
 <html>
 <head>
 <style>
-  body { margin: 0; background: transparent; }
-  video { position: fixed; inset: 0; width: 100%; height: 100%; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  video { position: absolute; display: block; }
 </style>
 </head>
 <body>
-<video src="collegemoney-rewards.webm" autoplay loop muted></video>
+<div id="stage">
+<video id="rewards" src="collegemoney-rewards.webm" style="left:745px;top:846px;width:703px;height:215px" autoplay loop muted playsinline></video>
+</div>
+<script>
+// the stage is 1920x1080; scale it to the browser source's size
+const stage = document.getElementById("stage");
+function fit() { stage.style.transform = `scale(${innerWidth / 1920}, ${innerHeight / 1080})`; }
+addEventListener("resize", fit); fit();
+</script>
 </body>
 </html>

@@ -2,13 +2,36 @@
 <html>
 <head>
 <style>
-  body { margin: 0; background: transparent; overflow: hidden; }
-  video { position: fixed; inset: 0; width: 100%; height: 100%; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+  video { position: absolute; display: block; }
 </style>
 </head>
 <body>
-<video src="zucs-overlay.webm" autoplay loop muted playsinline></video>
-<video src="zucs-socials.webm" autoplay loop muted playsinline></video>
-<video src="zucs-rewards.webm" autoplay loop muted playsinline></video>
+<div id="stage">
+<video id="overlay" src="zucs-overlay.webm" style="left:0;top:0;width:1920px;height:1080px" autoplay loop muted playsinline></video>
+<video id="socials" src="zucs-socials.webm" style="left:19px;top:888px;width:658px;height:173px" autoplay loop muted playsinline></video>
+<video id="rewards" src="zucs-rewards.webm" style="left:700px;top:888px;width:658px;height:173px" autoplay loop muted playsinline></video>
+</div>
+<script>
+// the stage is 1920x1080; scale it to the browser source's size
+const stage = document.getElementById("stage");
+function fit() { stage.style.transform = `scale(${innerWidth / 1920}, ${innerHeight / 1080})`; }
+addEventListener("resize", fit); fit();
+</script>
+<script>
+// socials runs exactly 3 loops per rewards loop: keep it locked to the rewards clock so their cards change together
+const s = document.getElementById("socials"), r = document.getElementById("rewards");
+function sync() {
+  if (s.duration && r.duration && !r.paused) {
+    const want = r.currentTime % s.duration;
+    let d = Math.abs(s.currentTime - want);
+    d = Math.min(d, s.duration - d);
+    if (d > 0.05) s.currentTime = want;
+  }
+  requestAnimationFrame(sync);
+}
+requestAnimationFrame(sync);
+</script>
 </body>
 </html>
