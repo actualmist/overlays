@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  video { position: absolute; display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+<video id="overlay" src="steez-overlay.webm" style="left:0;top:0;width:1920px;height:1080px" autoplay loop muted playsinline></video>
+<video id="socials" src="steez-socials.webm" style="left:19px;top:888px;width:678px;height:173px" autoplay loop muted playsinline></video>
+<video id="rewards" src="steez-rewards.webm" style="left:720px;top:888px;width:678px;height:173px" autoplay loop muted playsinline></video>
+</div>
+<script>
+// socials runs exactly 3 loops per rewards loop: keep it locked to the rewards clock so their cards change together
+const s = document.getElementById("socials"), r = document.getElementById("rewards");
+function sync() {
+  if (s.duration && r.duration && !r.paused) {
+    const want = r.currentTime % s.duration;
+    let d = Math.abs(s.currentTime - want);
+    d = Math.min(d, s.duration - d);
+    if (d > 0.05) s.currentTime = want;
+  }
+  requestAnimationFrame(sync);
+}
+requestAnimationFrame(sync);
+</script>
+</body>
+</html>
