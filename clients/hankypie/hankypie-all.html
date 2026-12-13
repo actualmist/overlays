@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  video { position: absolute; display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+<video id="overlay" src="hankypie-overlay.webm" style="left:0;top:0;width:1920px;height:1080px" autoplay loop muted playsinline></video>
+<video id="socials" src="hankypie-socials.webm" style="left:528px;top:21px;width:672px;height:173px" autoplay loop muted playsinline></video>
+<video id="rewards" src="hankypie-rewards.webm" style="left:1227px;top:21px;width:672px;height:173px" autoplay loop muted playsinline></video>
+</div>
+<script>
+// one clock for both banners (the user, 2026-12-13): count the rewards loops, so socials always sits at
+// (loops * rewards length + rewards time) mod socials length. Their cards then change together even when the
+// socials loop does not divide the rewards loop (here 2 socials cards against 8 rewards beats).
+const s = document.getElementById("socials"), r = document.getElementById("rewards");
+let loops = 0, last = 0;
+function sync() {
+  if (s.duration && r.duration && !r.paused) {
+    if (r.currentTime < last - 1) loops++;
+    last = r.currentTime;
+    const want = (loops * r.duration + r.currentTime) % s.duration;
+    let d = Math.abs(s.currentTime - want);
+    d = Math.min(d, s.duration - d);
+    if (d > 0.05) s.currentTime = want;
+  }
+}
+setInterval(sync, 100);   // a timer, not animation frames: keeps correcting even while OBS hides the source
+</script>
+</body>
+</html>
