@@ -14,18 +14,22 @@
 <video id="rewards" src="steez-rewards.webm" style="left:720px;top:888px;width:678px;height:173px" autoplay loop muted playsinline></video>
 </div>
 <script>
-// socials runs exactly 3 loops per rewards loop: keep it locked to the rewards clock so their cards change together
+// one clock for both banners (the user, 2026-12-13): count the rewards loops, so socials always sits at
+// (loops * rewards length + rewards time) mod socials length. Their cards then change together even when the
+// socials loop does not divide the rewards loop (e.g. 4 socials cards against 9 rewards beats).
 const s = document.getElementById("socials"), r = document.getElementById("rewards");
+let loops = 0, last = 0;
 function sync() {
   if (s.duration && r.duration && !r.paused) {
-    const want = r.currentTime % s.duration;
+    if (r.currentTime < last - 1) loops++;
+    last = r.currentTime;
+    const want = (loops * r.duration + r.currentTime) % s.duration;
     let d = Math.abs(s.currentTime - want);
     d = Math.min(d, s.duration - d);
     if (d > 0.05) s.currentTime = want;
   }
-  requestAnimationFrame(sync);
 }
-requestAnimationFrame(sync);
+setInterval(sync, 100);   // a timer, not animation frames: keeps correcting even while OBS hides the source
 </script>
 </body>
 </html>
