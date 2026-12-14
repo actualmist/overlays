@@ -4,9 +4,58 @@
 <style>
   body { margin: 0; background: transparent; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .off { visibility: hidden; }
 </style>
 </head>
 <body>
-<video src="die4dee-starting-soon.webm?v=1" autoplay loop muted></video>
+<video id="a" src="die4dee-starting-soon.webm?v=2" autoplay muted playsinline preload="auto"></video>
+<video id="b" class="off" src="die4dee-starting-soon.webm?v=2" muted playsinline preload="auto"></video>
+<script>
+// Gapless loop (the user, 2026-12-14: "theres a small frame at the end that is still"). A plain `loop` makes the
+// browser restart the file, which holds the last frame for a moment. Instead two copies take turns: the hidden one
+// waits at frame 0, starts a frame before the visible one ends, and is shown on its own first frame; the old one
+// then rewinds to 0 and waits. No seek happens on screen.
+const v = [document.getElementById("a"), document.getElementById("b")];
+let cur = 0, handing = false;
+const FRAME = 1 / 60;
+
+function watch(i) {
+  const me = v[i];
+  me.requestVideoFrameCallback(function tick(now, meta) {
+    if (i !== cur) return;
+    const d = me.duration;
+    if (!handing && d && meta.mediaTime >= d - 2.5 * FRAME) {
+      handing = true;
+      const nx = v[1 - i];
+      nx.currentTime = 0;
+      nx.play().then(() => {
+        nx.requestVideoFrameCallback(() => {
+          nx.classList.remove("off");
+          me.classList.add("off");
+          me.pause();
+          me.currentTime = 0;
+          cur = 1 - i;
+          handing = false;
+          watch(cur);
+        });
+      });
+    }
+    if (i === cur) me.requestVideoFrameCallback(tick);
+  });
+}
+
+v[1].addEventListener("loadeddata", () => { v[1].currentTime = 0; }, { once: true });
+v[0].play().catch(() => {});
+watch(0);
+// safety: if a copy ever reaches its end anyway (tab hidden, OBS paused it), hand over at once
+v.forEach((me, i) => me.addEventListener("ended", () => {
+  if (i !== cur) return;
+  const nx = v[1 - i];
+  nx.currentTime = 0;
+  nx.play();
+  nx.classList.remove("off"); me.classList.add("off");
+  me.currentTime = 0; cur = 1 - i; handing = false; watch(cur);
+}));
+</script>
 </body>
 </html>
