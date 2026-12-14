@@ -4,58 +4,51 @@
 <style>
   body { margin: 0; background: transparent; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; }
-  .off { visibility: hidden; }
 </style>
 </head>
 <body>
-<video id="a" src="die4dee-starting-soon.webm?v=2" autoplay muted playsinline preload="auto"></video>
-<video id="b" class="off" src="die4dee-starting-soon.webm?v=2" muted playsinline preload="auto"></video>
+<video id="a" src="die4dee-starting-soon.webm?v=3" muted playsinline preload="auto" style="z-index:2"></video>
+<video id="b" src="die4dee-starting-soon.webm?v=3" muted playsinline preload="auto" style="z-index:1"></video>
 <script>
-// Gapless loop (the user, 2026-12-14: "theres a small frame at the end that is still"). A plain `loop` makes the
-// browser restart the file, which holds the last frame for a moment. Instead two copies take turns: the hidden one
-// waits at frame 0, starts a frame before the visible one ends, and is shown on its own first frame; the old one
-// then rewinds to 0 and waits. No seek happens on screen.
+// Gapless loop (the user, 2026-12-14: "a small frame at the end that is still", then "a weird flash at the end").
+// Two copies, both always visible and stacked, so something decoded is always on screen (the flash came from
+// showing a copy that had been hidden and so had nothing painted yet). The copy underneath waits on frame 0.
+// On the visible copy's last frame the one underneath starts; on its first new frame it is raised to the top,
+// and the old copy drops underneath, rewinds to 0 and waits. One hand-over at a time.
 const v = [document.getElementById("a"), document.getElementById("b")];
-let cur = 0, handing = false;
 const FRAME = 1 / 60;
+let cur = 0, handing = false;
 
-function watch(i) {
-  const me = v[i];
-  me.requestVideoFrameCallback(function tick(now, meta) {
-    if (i !== cur) return;
-    const d = me.duration;
-    if (!handing && d && meta.mediaTime >= d - 2.5 * FRAME) {
-      handing = true;
-      const nx = v[1 - i];
-      nx.currentTime = 0;
-      nx.play().then(() => {
-        nx.requestVideoFrameCallback(() => {
-          nx.classList.remove("off");
-          me.classList.add("off");
-          me.pause();
-          me.currentTime = 0;
-          cur = 1 - i;
-          handing = false;
-          watch(cur);
-        });
-      });
-    }
-    if (i === cur) me.requestVideoFrameCallback(tick);
+function handOver() {
+  if (handing) return;
+  handing = true;
+  const me = v[cur], nx = v[1 - cur];
+  nx.play().catch(() => {});
+  nx.requestVideoFrameCallback(() => {
+    nx.style.zIndex = 2;
+    me.style.zIndex = 1;
+    me.pause();
+    me.currentTime = 0;
+    cur = 1 - cur;
+    handing = false;
+    watch();
   });
 }
 
+function watch() {
+  const me = v[cur], mine = cur;
+  const tick = (now, meta) => {
+    if (cur !== mine || handing) return;
+    if (me.duration && meta.mediaTime >= me.duration - 1.5 * FRAME) { handOver(); return; }
+    me.requestVideoFrameCallback(tick);
+  };
+  me.requestVideoFrameCallback(tick);
+}
+
+v.forEach((me, i) => me.addEventListener("ended", () => { if (i === cur) handOver(); }));
 v[1].addEventListener("loadeddata", () => { v[1].currentTime = 0; }, { once: true });
 v[0].play().catch(() => {});
-watch(0);
-// safety: if a copy ever reaches its end anyway (tab hidden, OBS paused it), hand over at once
-v.forEach((me, i) => me.addEventListener("ended", () => {
-  if (i !== cur) return;
-  const nx = v[1 - i];
-  nx.currentTime = 0;
-  nx.play();
-  nx.classList.remove("off"); me.classList.add("off");
-  me.currentTime = 0; cur = 1 - i; handing = false; watch(cur);
-}));
+watch();
 </script>
 </body>
 </html>
