@@ -13,12 +13,13 @@
 <video id="socials" src="die4dee-socials.webm?v=red2" style="left:19px;top:888px;width:678px;height:173px" autoplay loop muted playsinline></video>
 <video id="rewards" src="die4dee-rewards.webm?v=red2" style="left:720px;top:888px;width:678px;height:173px" autoplay loop muted playsinline></video>
 </div>
+<script src="../../gapless.js"></script>
 <script>
 // one clock for both banners: socials should sit at (loops * rewards length + rewards time) mod socials length, so
 // their cards change on the same frames. Corrected by nudging the socials' playback speed, never by seeking: these
 // webms have a single keyframe (perfect loops), so every seek decodes from the start and the video stalls (the
 // random freezes, 2026-12-13). Only a big drift (after OBS hid the source) gets one hard seek.
-const s = document.getElementById("socials"), r = document.getElementById("rewards");
+const s = gapless.get("socials"), r = gapless.get("rewards");   // the playing copy of each gapless pair
 let loops = 0, last = 0;
 function sync() {
   if (!(s.duration && r.duration) || r.paused) return;
