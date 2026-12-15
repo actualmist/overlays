@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  video { position: absolute; display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+<video id="overlay" src="pameli-overlay.webm?v=1" style="left:0;top:0;width:1920px;height:1080px" autoplay loop muted playsinline></video>
+<video id="socials" src="pameli-socials.webm?v=1" style="left:1224px;top:914px;width:678px;height:148px" autoplay loop muted playsinline></video>
+<video id="rewards" src="pameli-rewards.webm?v=1" style="left:522px;top:914px;width:678px;height:148px" autoplay loop muted playsinline></video>
+</div>
+<script src="../../gapless.js"></script>
+<script>
+// one clock for both banners: socials should sit at (loops * rewards length + rewards time) mod socials length, so
+// their cards change on the same frames. Corrected by nudging the socials' playback speed, never by seeking: these
+// webms have a single keyframe (perfect loops), so every seek decodes from the start and the video stalls (the
+// random freezes, 2026-12-13). Only a big drift (after OBS hid the source) gets one hard seek.
+const s = gapless.get("socials"), r = gapless.get("rewards");   // the playing copy of each gapless pair
+let loops = 0, last = 0;
+function sync() {
+  if (!(s.duration && r.duration) || r.paused) return;
+  if (r.currentTime < last - 1) loops++;
+  last = r.currentTime;
+  const want = (loops * r.duration + r.currentTime) % s.duration;
+  let d = s.currentTime - want;                         // + ahead, - behind (wrapped to the nearest way round)
+  if (d > s.duration / 2) d -= s.duration;
+  if (d < -s.duration / 2) d += s.duration;
+  if (Math.abs(d) > 1.0) { s.currentTime = want; s.playbackRate = 1; return; }
+  s.playbackRate = Math.abs(d) < 0.02 ? 1 : Math.min(1.03, Math.max(0.97, 1 - d * 0.5));
+}
+setInterval(sync, 250);   // a timer, not animation frames: keeps correcting even while OBS hides the source
+</script>
+</body>
+</html>
