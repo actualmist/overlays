@@ -15,7 +15,7 @@
 // downloaded ONCE into memory and both copies play from that, and the waiting copy is warmed up (played and paused
 // on frame 0) before it is ever needed, so it starts at once. Both copies stay visible and stacked (no flash);
 // the one on top hands over on its last frame, and the old one drops underneath, rewinds and waits.
-const SRC = "steez-starting-soon.webm?v=1";
+const SRC = "steez-starting-soon.webm?v=2";
 const v = [document.getElementById("a"), document.getElementById("b")];
 const FRAME = 1 / 60;
 let cur = 0, handing = false;
