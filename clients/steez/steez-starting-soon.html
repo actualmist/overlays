@@ -7,69 +7,7 @@
 </style>
 </head>
 <body>
-<video id="a" muted playsinline preload="auto" style="z-index:2"></video>
-<video id="b" muted playsinline preload="auto" style="z-index:1"></video>
-<script>
-// Gapless loop (the user, 2026-12-14: a still frame at the end, then a flash, then "it just freezes for a second").
-// The freeze: the second copy had to fetch and buffer its own 30 MB when it was asked to play. Now the file is
-// downloaded ONCE into memory and both copies play from that, and the waiting copy is warmed up (played and paused
-// on frame 0) before it is ever needed, so it starts at once. Both copies stay visible and stacked (no flash);
-// the one on top hands over on its last frame, and the old one drops underneath, rewinds and waits.
-const SRC = "steez-starting-soon.webm?v=2";
-const v = [document.getElementById("a"), document.getElementById("b")];
-const FRAME = 1 / 60;
-let cur = 0, handing = false;
-
-const ready = el => new Promise(r => el.readyState >= 4 ? r() : el.addEventListener("canplaythrough", r, { once: true }));
-
-async function warm(el) {                       // decode a frame so play() later starts without a stall
-  await el.play().catch(() => {});
-  el.pause();
-  el.currentTime = 0;
-}
-
-function handOver() {
-  if (handing) return;
-  handing = true;
-  const me = v[cur], nx = v[1 - cur];
-  let done = false;
-  const swap = () => {
-    if (done) return;
-    done = true;
-    nx.style.zIndex = 2;
-    me.style.zIndex = 1;
-    me.pause();
-    me.currentTime = 0;
-    cur = 1 - cur;
-    handing = false;
-    watch();
-  };
-  nx.play().catch(() => {});
-  nx.requestVideoFrameCallback(swap);
-  setTimeout(swap, 120);                        // never wait longer than this for the hand-over
-}
-
-function watch() {
-  const me = v[cur], mine = cur;
-  const tick = (now, meta) => {
-    if (cur !== mine || handing) return;
-    if (me.duration && meta.mediaTime >= me.duration - 1.5 * FRAME) { handOver(); return; }
-    me.requestVideoFrameCallback(tick);
-  };
-  me.requestVideoFrameCallback(tick);
-}
-
-v.forEach((me, i) => me.addEventListener("ended", () => { if (i === cur) handOver(); }));
-
-(async () => {
-  let url = SRC;
-  try { url = URL.createObjectURL(await (await fetch(SRC)).blob()); } catch (e) {}
-  v.forEach(el => { el.src = url; el.load(); });
-  await Promise.all(v.map(ready));
-  await warm(v[1]);
-  await v[0].play().catch(() => {});
-  watch();
-})();
-</script>
+<video src="steez-starting-soon.webm?v=3" autoplay loop muted playsinline></video>
+<script src="../../gapless.js"></script>
 </body>
 </html>

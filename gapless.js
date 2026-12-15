@@ -13,7 +13,11 @@
     .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
     .then(b => URL.createObjectURL(b))
     .catch(() => src));                                      // file:// or a failed fetch: stream it as before
-  const ready = el => new Promise(r => el.readyState >= 4 ? r() : el.addEventListener("canplaythrough", r, { once: true }));
+  const ready = el => new Promise(r => el.readyState >= 2 ? r() : el.addEventListener("loadeddata", r, { once: true }));
+  // 2026-12-15 (the user: "when they want to stream their overlay stays paused for a little bit"): the page no
+  // longer waits for the whole file before showing anything. The playing copy starts at once, streamed straight
+  // from the file; the in-memory copy downloads in the background and each copy moves onto it while it is the one
+  // waiting (out of sight), so the gapless hand-over takes over without a stall at start.
 
   class Pair {
     constructor(a, order) {
@@ -22,6 +26,7 @@
       a.muted = true; a.preload = "auto";
       const b = a.cloneNode(false);
       b.removeAttribute("id");
+      [a, b].forEach(el => { el.muted = true; el.defaultMuted = true; el.playsInline = true; });   // autoplay needs muted
       a.after(b);
       this.v = [a, b]; this.base = 10 * (order + 1); this.cur = 0; this.handing = false; this.rate = 1;
       this.stack();
@@ -30,18 +35,36 @@
     }
     stack() { this.v[this.cur].style.zIndex = this.base + 1; this.v[1 - this.cur].style.zIndex = this.base; }
     async start(src) {
-      const url = await blobUrl(src);
-      this.v.forEach(el => { el.src = url; el.load(); });
-      await Promise.all(this.v.map(ready));
-      const w = this.v[1];                                   // warm the waiting copy: decode a frame, park on 0
-      await w.play().catch(() => {}); w.pause(); w.currentTime = 0;
-      await this.v[0].play().catch(() => {});
+      const [a, b] = this.v;
+      a.src = src; a.load();                                 // only the playing copy streams: one download, not three
+      a.play().catch(() => {});                              // on screen at once, no waiting for the download
       this.watch();
+      this.url = await blobUrl(src);
+      if (this.url === src) { b.src = src; b.load(); this.warm(b); }     // no in-memory copy (file://): stream it
+      else this.upgrade(this.v[1 - this.cur]);
+    }
+    async warm(el) {                                         // decode a frame, park on 0
+      el.warm = false;
+      await ready(el);
+      await el.play().catch(() => {});
+      if (this.v[this.cur] !== el) { el.pause(); el.currentTime = 0; }
+      el.warm = true;
+    }
+    upgrade(el) {                                            // the waiting copy moves onto the in-memory file
+      if (!this.url || el.getAttribute("src") === this.url || this.v[this.cur] === el) return;
+      el.warm = false;
+      el.src = this.url; el.load();
+      this.warm(el);
     }
     handOver() {
       if (this.handing) return;
       this.handing = true;
       const me = this.v[this.cur], nx = this.v[1 - this.cur];
+      if (!nx.warm) {                                        // the other copy is not ready yet: loop this one
+        me.currentTime = 0; me.play().catch(() => {});
+        this.handing = false; this.watch();
+        return;
+      }
       let done = false;
       const swap = () => {
         if (done) return;
@@ -50,6 +73,7 @@
         this.stack();
         me.pause(); me.currentTime = 0;
         this.handing = false;
+        this.upgrade(me);
         this.watch();
       };
       nx.playbackRate = this.rate;
@@ -58,13 +82,20 @@
       setTimeout(swap, 120);                                 // never wait longer than this for the hand-over
     }
     watch() {
-      const me = this.v[this.cur], mine = this.cur;
+      const me = this.v[this.cur], mine = this.cur, wid = this.wid = (this.wid || 0) + 1;   // only the latest loop runs
       const tick = (now, meta) => {
-        if (this.cur !== mine || this.handing) return;
+        if (this.cur !== mine || this.handing || this.wid !== wid) return;
         if (me.duration && meta.mediaTime >= me.duration - 1.5 * FRAME) { this.handOver(); return; }
         me.requestVideoFrameCallback(tick);
       };
       me.requestVideoFrameCallback(tick);
+    }
+    restart() {                                              // back to frame 0: instant (the only keyframe)
+      const me = this.el, other = this.v[1 - this.cur];
+      this.handing = false;
+      other.pause(); if (other.getAttribute("src")) other.currentTime = 0;
+      me.currentTime = 0; me.play().catch(() => {});
+      this.watch();
     }
     // the playing copy, for sync scripts
     get el() { return this.v[this.cur]; }
@@ -81,5 +112,37 @@
     const id = el.id || "video" + i;
     pairs[id] = new Pair(el, i);
   });
-  window.gapless = { get: id => pairs[id] };
+  // The webms have ONE keyframe (frame 0, for perfect loops), so resuming mid-loop decodes from the start: about
+  // a second 18 s into an overlay, more on a slow PC or a long banner. That was the freeze when a scene went live
+  // (the user, 2026-12-15). So whenever the page is shown again (OBS scene/source visible or active, tab visible)
+  // or the playing copy stalls, every loop restarts from frame 0, which is instant; the loops are seamless, so a
+  // restart can't be seen. Sync scripts hear "gapless-restart" and start their count again.
+  const restartAll = () => {
+    Object.values(pairs).forEach(p => p.restart());
+    window.dispatchEvent(new Event("gapless-restart"));
+  };
+  let lastShow = 0;
+  const shown = () => {
+    const now = performance.now();
+    if (now - lastShow < 500) return;                        // OBS sends visible and active together
+    lastShow = now;
+    restartAll();
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") shown(); });
+  window.addEventListener("obsSourceVisibleChanged", e => { if (e.detail && e.detail.visible) shown(); });
+  window.addEventListener("obsSourceActiveChanged", e => { if (e.detail && e.detail.active) shown(); });
+  // a stall watchdog: the playing copy should hand over a new frame many times a second
+  const seen = {};
+  Object.entries(pairs).forEach(([id, p]) => p.v.forEach(el => el.requestVideoFrameCallback(function f() {
+    seen[id] = performance.now(); el.requestVideoFrameCallback(f);
+  })));
+  setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    const now = performance.now();
+    for (const [id, p] of Object.entries(pairs)) {
+      if (!p.url || !p.url.startsWith("blob:")) continue;      // still streaming: let it buffer
+      if (!p.paused && seen[id] && now - seen[id] > 400 && p.currentTime > 0.5) { seen[id] = now; restartAll(); return; }
+    }
+  }, 200);
+  window.gapless = { get: id => pairs[id], restart: restartAll };
 })();

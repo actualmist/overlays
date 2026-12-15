@@ -21,6 +21,7 @@
 // random freezes, 2026-12-13). Only a big drift (after OBS hid the source) gets one hard seek.
 const s = gapless.get("socials"), r = gapless.get("rewards");   // the playing copy of each gapless pair
 let loops = 0, last = 0;
+window.addEventListener("gapless-restart", () => { loops = 0; last = 0; });   // all loops back to frame 0 together
 function sync() {
   if (!(s.duration && r.duration) || r.paused) return;
   if (r.currentTime < last - 1) loops++;
