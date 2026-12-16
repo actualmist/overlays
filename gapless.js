@@ -14,6 +14,15 @@
     .then(b => URL.createObjectURL(b))
     .catch(() => src));                                      // file:// or a failed fetch: stream it as before
   const ready = el => new Promise(r => el.readyState >= 2 ? r() : el.addEventListener("loadeddata", r, { once: true }));
+  // the whole file is in the playing copy's buffer (or 30 s have passed)
+  const buffered = el => new Promise(r => {
+    const t0 = performance.now();
+    const check = () => {
+      const b = el.buffered, d = el.duration;
+      if ((d && b.length && b.end(b.length - 1) >= d - 0.1) || performance.now() - t0 > 30000) { clearInterval(id); r(); }
+    };
+    const id = setInterval(check, 250);
+  });
   // 2026-12-15 (the user: "when they want to stream their overlay stays paused for a little bit"): the page no
   // longer waits for the whole file before showing anything. The playing copy starts at once, streamed straight
   // from the file; the in-memory copy downloads in the background and each copy moves onto it while it is the one
@@ -47,6 +56,9 @@
       a.src = src; a.load();                                 // only the playing copy streams: one download, not three
       a.play().catch(() => {});                              // on screen at once, no waiting for the download
       this.watch();
+      // 2026-12-16: the in-memory copy downloads only after the playing copy has the whole file, so the two
+      // downloads of the same file don't compete and the playing copy never runs dry
+      await buffered(a);
       this.url = await blobUrl(src);
       if (this.url === src) { b.src = src; b.load(); this.warm(b); }     // no in-memory copy (file://): stream it
       else this.upgrade(this.v[1 - this.cur]);
@@ -74,8 +86,9 @@
         return;
       }
       let done = false;
+      const hid = this.hid = (this.hid || 0) + 1;            // a restart cancels this hand-over
       const swap = () => {
-        if (done) return;
+        if (done || this.hid !== hid) return;
         done = true;
         this.cur = 1 - this.cur;
         this.stack();
@@ -85,9 +98,14 @@
         this.watch();
       };
       nx.playbackRate = this.rate;
+      // 2026-12-16 (the user: "weird flashing" on Water): show the next copy UNDER the playing one first and swap
+      // only once it has drawn a frame. Shown straight on top while still hidden, it could have no picture yet
+      // (a hidden video isn't drawn), so for a frame the overlay was see-through. Underneath, its frame 0 matches
+      // the playing copy's last frame, so nothing shows through for that moment.
+      nx.style.opacity = "1";
       nx.play().catch(() => {});
-      nx.requestVideoFrameCallback(swap);
-      setTimeout(swap, 120);                                 // never wait longer than this for the hand-over
+      nx.requestVideoFrameCallback(() => requestAnimationFrame(swap));
+      setTimeout(swap, 150);                                 // never wait longer than this for the hand-over
     }
     watch() {
       const me = this.v[this.cur], mine = this.cur, wid = this.wid = (this.wid || 0) + 1;   // only the latest loop runs
@@ -101,6 +119,14 @@
     restart() {                                              // back to frame 0: instant (the only keyframe)
       const me = this.el, other = this.v[1 - this.cur];
       this.handing = false;
+      this.hid = (this.hid || 0) + 1;                        // cancel a hand-over in progress
+      this.stack();                                          // and hide the copy it had shown underneath
+      // 2026-12-16 (the user: "weird flashing" on Water): rewinding a copy that is still streaming the file makes it
+      // wait for the network again. If the waiting copy is warm on the in-memory file, hand over to it instead.
+      if (other.warm && this.url && other.getAttribute("src") === this.url && me.getAttribute("src") !== this.url) {
+        this.handOver();
+        return;
+      }
       other.pause(); if (other.getAttribute("src")) other.currentTime = 0;
       me.currentTime = 0; me.play().catch(() => {});
       this.watch();
@@ -148,8 +174,10 @@
     if (document.visibilityState !== "visible") return;
     const now = performance.now();
     for (const [id, p] of Object.entries(pairs)) {
-      if (!p.url || !p.url.startsWith("blob:")) continue;      // still streaming: let it buffer
-      if (!p.paused && seen[id] && now - seen[id] > 400 && p.currentTime > 0.5) { seen[id] = now; restartAll(); return; }
+      // a playing copy that shows no new frame for a full second is stuck (was 0.4 s: too eager, a short hiccup
+      // threw every loop back to frame 0); restart() hands over to the warm in-memory copy when it can
+      if (!p.url || !p.url.startsWith("blob:")) continue;
+      if (!p.paused && seen[id] && now - seen[id] > 1000 && p.currentTime > 0.5) { seen[id] = now; restartAll(); return; }
     }
   }, 200);
   window.gapless = { get: id => pairs[id], restart: restartAll };
