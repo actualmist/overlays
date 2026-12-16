@@ -8,6 +8,15 @@
 </head>
 <body>
 <video src="steez-starting-soon.webm?v=3" autoplay loop muted playsinline></video>
+<script>
+// SEASON: "xmas" plays the Christmas screen (steez-starting-soon-xmas.webm). Set it back to "normal" after
+// Christmas, or add ?season=normal / ?season=xmas to the page's URL to override without editing.
+const SEASON = new URLSearchParams(location.search).get("season") || "xmas";
+if (SEASON === "xmas") {
+  const v = document.querySelector("video");
+  v.setAttribute("src", v.getAttribute("src").replace(".webm", "-xmas.webm"));
+}
+</script>
 <script src="../../gapless.js"></script>
 </body>
 </html>
