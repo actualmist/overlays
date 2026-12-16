@@ -3,8 +3,8 @@
 // when it wraps. Instead each looping video becomes a stacked pair playing ONE in-memory copy of the file:
 //   - the file is downloaded once into memory and both copies play from it (no second fetch / buffer at the wrap);
 //   - the waiting copy is warmed up (played and paused on frame 0) so it starts at once;
-//   - both copies stay visible and stacked (no flash); the one on top hands over on its last frame, then the old one
-//     drops underneath, rewinds and waits.
+//   - the copies are stacked and only the playing one is visible; it hands over on its last frame (the new copy is
+//     shown in the same moment the old one is hidden, so no flash), then the old one rewinds and waits, invisible.
 // Pages that sync two videos read them through gapless.get(id), which always points at the playing copy.
 (() => {
   const FRAME = 1 / 60;
@@ -33,7 +33,15 @@
       this.v.forEach((el, i) => el.addEventListener("ended", () => { if (i === this.cur) this.handOver(); }));
       this.start(src);
     }
-    stack() { this.v[this.cur].style.zIndex = this.base + 1; this.v[1 - this.cur].style.zIndex = this.base; }
+    // the waiting copy is invisible, not just underneath (the user, 2026-12-16: "another static water logo behind the
+    // spinning one"): an overlay is see-through in places, so a copy parked on frame 0 below it showed through
+    // wherever the playing copy is clear (Water's turning logo over the facecam window). Opacity 0 still decodes,
+    // so it stays warm; the swap turns one on and the other off in the same task, after the new copy has a frame.
+    stack() {
+      const on = this.v[this.cur], off = this.v[1 - this.cur];
+      on.style.zIndex = this.base + 1; off.style.zIndex = this.base;
+      on.style.opacity = "1"; off.style.opacity = "0";
+    }
     async start(src) {
       const [a, b] = this.v;
       a.src = src; a.load();                                 // only the playing copy streams: one download, not three
