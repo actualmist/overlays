@@ -8,11 +8,18 @@
 // Pages that sync two videos read them through gapless.get(id), which always points at the playing copy.
 (() => {
   const FRAME = 1 / 60;
+  // 2026-12-16 (the user: "still having problems with their overlays/starting screens being froze when they first
+  // open it"). Measured: a page that OBS loads while its scene is hidden does not load its <video> at all (Chrome
+  // defers media in a hidden page), so the download only began when the scene was shown, every time. Now:
+  //   - each file is fetched from GitHub with fetch(), which runs while hidden, so it is in memory before the
+  //     scene is shown (nothing is saved to disk by this script: the user, 2026-12-16);
+  //   - a copy that is still downloading is never rewound (rewinding makes it wait for the network again).
   const blobs = {};
   const blobUrl = src => blobs[src] || (blobs[src] = fetch(src)
     .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
     .then(b => URL.createObjectURL(b))
     .catch(() => src));                                      // file:// or a failed fetch: stream it as before
+  const mem = el => (el.getAttribute("src") || "").startsWith("blob:");   // playing from memory, not the network
   const ready = el => new Promise(r => el.readyState >= 2 ? r() : el.addEventListener("loadeddata", r, { once: true }));
   // the whole file is in the playing copy's buffer (or 30 s have passed)
   const buffered = el => new Promise(r => {
@@ -56,12 +63,16 @@
       a.src = src; a.load();                                 // only the playing copy streams: one download, not three
       a.play().catch(() => {});                              // on screen at once, no waiting for the download
       this.watch();
-      // 2026-12-16: the in-memory copy downloads only after the playing copy has the whole file, so the two
-      // downloads of the same file don't compete and the playing copy never runs dry
-      await buffered(a);
+      // shown: the in-memory copy downloads only after the playing copy has the whole file (it then comes from the
+      // browser's cache), so the two don't compete. Hidden: the video isn't loading at all, so download right away.
+      if (document.visibilityState === "visible") await buffered(a);
       this.url = await blobUrl(src);
-      if (this.url === src) { b.src = src; b.load(); this.warm(b); }     // no in-memory copy (file://): stream it
-      else this.upgrade(this.v[1 - this.cur]);
+      if (this.url === src) { b.src = src; b.load(); this.warm(b); return; }   // no in-memory copy (file://): stream
+      if (this.cur === 0 && a.readyState === 0) {            // nothing loaded yet (hidden): play from memory instead
+        a.src = this.url; a.load(); a.play().catch(() => {});
+        this.watch();
+      }
+      this.upgrade(this.v[1 - this.cur]);
     }
     async warm(el) {                                         // decode a frame, park on 0
       el.warm = false;
@@ -123,8 +134,10 @@
       this.stack();                                          // and hide the copy it had shown underneath
       // 2026-12-16 (the user: "weird flashing" on Water): rewinding a copy that is still streaming the file makes it
       // wait for the network again. If the waiting copy is warm on the in-memory file, hand over to it instead.
-      if (other.warm && this.url && other.getAttribute("src") === this.url && me.getAttribute("src") !== this.url) {
-        this.handOver();
+      if (!mem(me)) {
+        if (other.warm && mem(other)) { this.handOver(); return; }
+        me.play().catch(() => {});                           // still downloading: never rewind it, just keep playing
+        this.watch();
         return;
       }
       other.pause(); if (other.getAttribute("src")) other.currentTime = 0;
