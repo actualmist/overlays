@@ -10,24 +10,9 @@
 <body>
 <div id="stage">
 <video id="overlay" src="mistiful-overlay.webm?v=1" style="left:0;top:0;width:1920px;height:1080px" autoplay loop muted playsinline></video>
-<video id="socials" src="mistiful-socials.webm?v=2" style="left:1481px;top:360px;width:420px;height:326px" autoplay loop muted playsinline></video>
-<video id="rewards" src="mistiful-rewards.webm?v=1" style="left:1481px;top:19px;width:420px;height:326px" autoplay loop muted playsinline></video>
+<video id="socials" src="mistiful-socials.webm?v=3" style="left:1481px;top:360px;width:420px;height:326px" autoplay loop muted playsinline></video>
+<video id="rewards" src="mistiful-rewards.webm?v=3" style="left:1481px;top:19px;width:420px;height:326px" autoplay loop muted playsinline></video>
 </div>
-<script>
-// SEASON: "xmas" adds the Christmas layer (mistiful-xmas-layer.webm: snow, lights, bows) over the normal
-// overlay; the overlay and banners themselves are unchanged. Set it back to "normal" after Christmas, or add
-// ?season=normal / ?season=xmas to the page's URL to override without editing. Runs before gapless.js picks up
-// the videos, so the layer loops gaplessly too and stacks above the overlay, below the banners.
-const SEASON = new URLSearchParams(location.search).get("season") || "xmas";
-if (SEASON === "xmas") {
-  const v = document.createElement("video");
-  v.id = "xmas"; v.src = "mistiful-xmas-layer.webm?v=1";
-  v.style.cssText = "left:0;top:0;width:1920px;height:1080px";
-  v.autoplay = v.loop = v.muted = v.playsInline = true;
-  v.setAttribute("loop", ""); v.setAttribute("autoplay", ""); v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
-  document.getElementById("overlay").after(v);
-}
-</script>
 <script src="../../gapless.js"></script>
 <script>
 // one clock for both banners: socials should sit at (loops * rewards length + rewards time) mod socials length, so
