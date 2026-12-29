@@ -15,7 +15,7 @@
 <script>
 // One video that never ends: the same file is added again behind itself, so there is no restart and no swap to see.
 (() => {
-  const SRC = "xtmt-starting-soon.webm?v=1", TYPE = 'video/webm; codecs="vp9"', LEN = 72;
+  const SRC = "xtmt-starting-soon.webm?v=2", TYPE = 'video/webm; codecs="vp9"', LEN = 72;
   const v = document.getElementById("v");
   v.muted = v.defaultMuted = true;
   const play = () => { if (v.paused) v.play().catch(() => {}); };
