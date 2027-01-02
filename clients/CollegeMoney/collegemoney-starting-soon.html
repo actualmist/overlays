@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CollegeMoney starting soon</title>
+<style>
+  /* the first frame sits behind the video, so nothing empty can ever show */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #03120b; }
+  body { background: #03120b url("collegemoney-starting-soon.jpg?v=1") center / cover no-repeat; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+</style>
+</head>
+<body>
+<video id="v" autoplay muted playsinline></video>
+<script>
+// One video that never ends: the same file is added again behind itself, so there is no restart and no swap to see.
+(() => {
+  const SRC = "collegemoney-starting-soon.webm?v=1", TYPE = 'video/webm; codecs="vp9"', LEN = 72;
+  const v = document.getElementById("v");
+  v.muted = v.defaultMuted = true;
+  const play = () => { if (v.paused) v.play().catch(() => {}); };
+  const plain = () => { v.loop = true; v.src = SRC; play(); };
+  if (!window.MediaSource || !MediaSource.isTypeSupported(TYPE) || location.protocol === "file:") return plain();
+
+  const parts = [];                    // the file, kept in memory in pieces
+  let got = 0, whole = false, next = 0, round = 0, sb = null, failed = false;
+
+  async function load() {              // a dropped connection carries on where it stopped
+    while (!whole) {
+      try {
+        const r = await fetch(SRC, got ? { headers: { Range: `bytes=${got}-` } } : {});
+        if (!r.ok) throw new Error(r.status);
+        let skip = r.status === 206 ? 0 : got;
+        const reader = r.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (skip >= value.length) { skip -= value.length; continue; }
+          const piece = skip ? value.slice(skip) : value;
+          skip = 0; parts.push(piece); got += piece.length; pump();
+        }
+        whole = true; pump();
+      } catch (e) {
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
+  }
+
+  const end = () => v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
+  function pump() {
+    if (!sb || sb.updating || failed) return;
+    const t = v.currentTime;
+    try {
+      if (v.buffered.length && v.buffered.start(0) < t - 14) return sb.remove(0, t - 8);   // what has played goes
+      if (end() - t > 12) return;
+      if (next >= parts.length) {
+        if (!whole) return;
+        next = 0; round++; sb.abort(); sb.timestampOffset = round * LEN;                   // the film again, right behind itself
+      }
+      let size = 0, last = next;
+      while (last < parts.length && size < 400000) size += parts[last++].length;
+      const chunk = new Uint8Array(size);
+      for (let i = next, at = 0; i < last; at += parts[i++].length) chunk.set(parts[i], at);
+      sb.appendBuffer(chunk); next = last;
+    } catch (e) {
+      if (e.name === "QuotaExceededError") { if (t > 3 && !sb.updating) sb.remove(0, t - 2); }
+      else { failed = true; plain(); }
+    }
+  }
+
+  const ms = new MediaSource();
+  ms.addEventListener("sourceopen", () => {
+    if (sb) return;
+    sb = ms.addSourceBuffer(TYPE);
+    sb.addEventListener("updateend", pump);
+    pump(); play();
+  });
+  v.addEventListener("error", () => { if (!failed) { failed = true; plain(); } });
+  v.src = URL.createObjectURL(ms);
+  load();
+  const wake = () => { pump(); play(); };
+  setInterval(() => { if (document.visibilityState === "visible") wake(); }, 500);
+  v.addEventListener("timeupdate", pump);
+  document.addEventListener("visibilitychange", wake);
+  addEventListener("obsSourceVisibleChanged", wake);
+  addEventListener("obsSourceActiveChanged", wake);
+  window.film = { v, get round() { return round; }, get got() { return got; } };
+})();
+</script>
+</body>
+</html>
